@@ -30,8 +30,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: 打包iPhone安装文件
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Debug-iphoneos/*.app Payload/
+          ditto -c -k --keepParent Payload Moyu.ipa
+
       - name: 保存编译结果
         uses: actions/upload-artifact@v4
         with:
-          name: Moyu-App
-          path: build/Build/Products/Debug-iphonesimulator/*.app
+          name: Moyu-iPhone
+          path: Moyu.ipa
