@@ -25,7 +25,7 @@ jobs:
             -project Moyu.xcodeproj \
             -scheme Moyu \
             -configuration Debug \
-            -sdk iphonesimulator \
+            -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
