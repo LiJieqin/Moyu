@@ -1,0 +1,37 @@
+name: Build Moyu
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: 下载墨语源码
+        uses: actions/checkout@v4
+
+      - name: 安装项目生成工具
+        run: brew install xcodegen
+
+      - name: 生成苹果项目
+        run: xcodegen generate
+
+      - name: 编译墨语App
+        run: |
+          xcodebuild \
+            -project Moyu.xcodeproj \
+            -scheme Moyu \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: 保存编译结果
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moyu-App
+          path: build/Build/Products/Debug-iphonesimulator/*.app
