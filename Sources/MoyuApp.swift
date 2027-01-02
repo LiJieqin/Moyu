@@ -580,14 +580,12 @@ struct ReaderView: View {
                 }
                 .padding(.horizontal, 18).padding(.vertical, 9).background(readerBackground)
 
-                TabView(selection: $currentPageIndex) {
-                    ForEach(Array(readerPages.enumerated()), id: \.offset) { pageNumber, indices in
-                        ScrollView {
+                ScrollView {
                             VStack(alignment: .leading, spacing: 19) {
-                                if pageNumber == 0 && !statusMessage.isEmpty {
+                                if currentPageIndex == 0 && !statusMessage.isEmpty {
                                     Text(statusMessage).font(.footnote).foregroundColor(secondaryTextColor)
                                 }
-                                ForEach(indices, id: \.self) { index in
+                                ForEach(readerPages.indices.contains(currentPageIndex) ? readerPages[currentPageIndex] : [], id: \.self) { index in
                                     let paragraph = paragraphs[index]
                                     VStack(alignment: .leading, spacing: 8) {
                                         Text(paragraph)
@@ -627,19 +625,24 @@ struct ReaderView: View {
                                 }
                                 HStack {
                                     Spacer()
-                                    Text("— \(pageNumber + 1) —").font(.caption2).foregroundColor(secondaryTextColor.opacity(0.7))
+                                    Text("— \(currentPageIndex + 1) —").font(.caption2).foregroundColor(secondaryTextColor.opacity(0.7))
                                     Spacer()
                                 }.padding(.top, 12)
                             }
                             .padding(.horizontal, 25).padding(.top, 28).padding(.bottom, 38)
                             .frame(maxWidth: 680).frame(maxWidth: .infinity)
                         }
-                        .tag(pageNumber)
-                        .background(readerBackground)
+                .background(readerBackground)
+                .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > abs(dy) * 1.25 else { return }
+                    if dx < -45 && currentPageIndex + 1 < readerPages.count {
+                        currentPageIndex += 1
+                    } else if dx > 45 && currentPageIndex > 0 {
+                        currentPageIndex -= 1
                     }
-                }
-                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-                .animation(.easeInOut(duration: 0.22), value: currentPageIndex)
+                })
 
                 HStack {
                     Button {
