@@ -893,20 +893,72 @@ struct ReaderView: View {
         return nil
     }
 
+    private func savedBookURL() -> URL {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return documents.appendingPathComponent("MoyuBooks", isDirectory: true)
+            .appendingPathComponent("current-book.txt")
+    }
+
     private func saveBook(_ text: String, title: String) {
-        UserDefaults.standard.set(text, forKey: "moyu.savedBookText")
-        UserDefaults.standard.set(title, forKey: "moyu.savedBookTitle")
+        let url = savedBookURL()
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(text.utf8).write(to: url, options: .atomic)
+            UserDefaults.standard.set(title, forKey: "moyu.savedBookTitle")
+            statusMessage = "已导入并保存"
+        } catch {
+            statusMessage = "保存失败：\(error.localizedDescription)"
+        }
     }
 
     private func loadSavedBook() {
-        // Diagnostic startup: temporarily avoid reading the previously saved novel.
-        // The saved text remains in UserDefaults and is not deleted.
-        bookTitle = "启动诊断"
-        bookText = sampleText
-        currentParagraphIndex = 0
-        currentPageIndex = 0
-        pendingJumpIndex = nil
-        rebuildReaderPages()
-        statusMessage = "启动诊断模式：已暂时跳过上次保存的小说，原小说数据仍保留。"
+        let url = savedBookURL()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let defaults = UserDefaults.standard
+            var loadedText: String?
+            var loadError: String?
+
+            do {
+                if FileManager.default.fileExists(atPath: url.path) {
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    loadedText = String(data: data, encoding: .utf8)
+                } else if let legacyText = defaults.string(forKey: "moyu.savedBookText") {
+                    // One-time migration from the old UserDefaults storage.
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    try Data(legacyText.utf8).write(to: url, options: .atomic)
+                    loadedText = legacyText
+                    defaults.removeObject(forKey: "moyu.savedBookText")
+                }
+            } catch {
+                loadError = error.localizedDescription
+            }
+
+            DispatchQueue.main.async {
+                if let loadedText, !loadedText.isEmpty {
+                    self.bookText = loadedText
+                    self.bookTitle = defaults.string(forKey: "moyu.savedBookTitle") ?? "我的小说"
+                    self.currentParagraphIndex = 0
+                    self.currentPageIndex = 0
+                    self.rebuildReaderPages()
+                    let saved = defaults.integer(forKey: self.progressKey)
+                    self.currentParagraphIndex = min(max(0, saved), max(0, self.paragraphs.count - 1))
+                    self.currentPageIndex = self.pageIndex(containing: self.currentParagraphIndex)
+                    self.statusMessage = "已恢复上次阅读的小说"
+                } else {
+                    self.bookTitle = "示例阅读"
+                    self.bookText = self.sampleText
+                    self.currentParagraphIndex = 0
+                    self.currentPageIndex = 0
+                    self.rebuildReaderPages()
+                    self.statusMessage = loadError.map { "读取小说失败：\($0)" } ?? "可以点击右上角文件夹导入 TXT 小说"
+                }
+            }
+        }
     }
 }
