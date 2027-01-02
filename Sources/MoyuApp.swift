@@ -899,20 +899,14 @@ struct ReaderView: View {
     }
 
     private func loadSavedBook() {
-        if let saved = UserDefaults.standard.string(forKey: "moyu.savedBookText"), !saved.isEmpty {
-            bookText = saved
-            bookTitle = UserDefaults.standard.string(forKey: "moyu.savedBookTitle") ?? "我的小说"
-            rebuildReaderPages()
-            currentParagraphIndex = min(
-                UserDefaults.standard.integer(forKey: "moyu.progress." + bookTitle),
-                max(0, paragraphs.count - 1)
-            )
-            currentPageIndex = pageIndex(containing: currentParagraphIndex)
-            pendingJumpIndex = currentParagraphIndex
-        } else {
-            bookText = sampleText
-            currentParagraphIndex = 0
-            rebuildReaderPages()
-        }
+        // Diagnostic startup: temporarily avoid reading the previously saved novel.
+        // The saved text remains in UserDefaults and is not deleted.
+        bookTitle = "启动诊断"
+        bookText = sampleText
+        currentParagraphIndex = 0
+        currentPageIndex = 0
+        pendingJumpIndex = nil
+        rebuildReaderPages()
+        statusMessage = "启动诊断模式：已暂时跳过上次保存的小说，原小说数据仍保留。"
     }
 }
