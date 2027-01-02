@@ -54,21 +54,25 @@ struct ReaderView: View {
 
     private var progressKey: String { "moyu.progress." + bookTitle }
 
-    private var readerPages: [[Int]] {
-        var result: [[Int]] = []
-        var page: [Int] = []
-        var translatedCount = 0
-        for (index, paragraph) in paragraphs.enumerated() {
-            page.append(index)
-            if translation(for: paragraph) != nil { translatedCount += 1 }
-            if translatedCount >= 6 || page.count >= 12 {
-                result.append(page)
-                page = []
-                translatedCount = 0
-            }
+    @State private var readerPages: [[Int]] = [[]]
+
+    // 仅在载入或导入小说时建立分页，避免 SwiftUI 重绘时反复扫描整本小说。
+    private func rebuildReaderPages() {
+        let count = paragraphs.count
+        guard count > 0 else {
+            readerPages = [[]]
+            currentPageIndex = 0
+            return
         }
-        if !page.isEmpty { result.append(page) }
-        return result.isEmpty ? [[]] : result
+        var result: [[Int]] = []
+        var start = 0
+        while start < count {
+            let end = min(start + 12, count)
+            result.append(Array(start..<end))
+            start = end
+        }
+        readerPages = result
+        currentPageIndex = min(currentPageIndex, max(0, result.count - 1))
     }
 
     private func pageIndex(containing paragraphIndex: Int) -> Int {
@@ -855,6 +859,7 @@ struct ReaderView: View {
                 bookTitle = url.deletingPathExtension().lastPathComponent
                 currentParagraphIndex = 0
                 currentPageIndex = 0
+                rebuildReaderPages()
                 saveBook(text, title: bookTitle)
                 UserDefaults.standard.set(0, forKey: progressKey)
                 statusMessage = "已导入并保存"
@@ -897,6 +902,7 @@ struct ReaderView: View {
         if let saved = UserDefaults.standard.string(forKey: "moyu.savedBookText"), !saved.isEmpty {
             bookText = saved
             bookTitle = UserDefaults.standard.string(forKey: "moyu.savedBookTitle") ?? "我的小说"
+            rebuildReaderPages()
             currentParagraphIndex = min(
                 UserDefaults.standard.integer(forKey: "moyu.progress." + bookTitle),
                 max(0, paragraphs.count - 1)
@@ -906,6 +912,7 @@ struct ReaderView: View {
         } else {
             bookText = sampleText
             currentParagraphIndex = 0
+            rebuildReaderPages()
         }
     }
 }
