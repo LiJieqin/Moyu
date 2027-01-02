@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import CoreFoundation
+import AVFoundation
+import UIKit
 
 @main
 struct MoyuApp: App {
@@ -9,18 +11,38 @@ struct MoyuApp: App {
     }
 }
 
+struct DictionaryTerm: Identifiable {
+    let id = UUID()
+    let value: String
+}
+
+struct SystemDictionaryView: UIViewControllerRepresentable {
+    let term: String
+
+    func makeUIViewController(context: Context) -> UIReferenceLibraryViewController {
+        UIReferenceLibraryViewController(term: term)
+    }
+
+    func updateUIViewController(_ controller: UIReferenceLibraryViewController, context: Context) {}
+}
+
 struct ReaderView: View {
     @State private var bookText = ""
     @State private var bookTitle = "示例阅读"
     @State private var showingImporter = false
     @State private var showingSettings = false
     @State private var showingSearch = false
+    @State private var showingFavorites = false
     @State private var showEnglish = true
     @State private var fontSize: Double = 23
     @State private var statusMessage = ""
     @State private var searchText = ""
     @State private var currentParagraphIndex = 0
     @State private var pendingJumpIndex: Int? = nil
+    @State private var favoriteTranslations: [String] = UserDefaults.standard.stringArray(forKey: "moyu.favorites") ?? []
+    @State private var dictionaryInput = ""
+    @State private var dictionaryTerm: DictionaryTerm?
+    @State private var speech = AVSpeechSynthesizer()
     @AppStorage("moyu.readerTheme") private var themeRaw = "paper"
 
     private var paragraphs: [String] {
@@ -29,9 +51,7 @@ struct ReaderView: View {
             .filter { !$0.isEmpty }
     }
 
-    private var progressKey: String {
-        "moyu.progress." + bookTitle
-    }
+    private var progressKey: String { "moyu.progress." + bookTitle }
 
     private var readerBackground: Color {
         switch themeRaw {
@@ -63,7 +83,7 @@ struct ReaderView: View {
     没关系，慢慢来。
     """
 
-    // 离线常用表达库：只显示已收录的表达，不会擅自翻译整段小说。
+    // 离线常用表达库。先匹配较长表达，再处理同段落中的多个短表达。
     private let phraseTranslations: [String: String] = [
         "你怎么这么晚才回来？": "Why did you come back so late?",
         "我只是有点累，想一个人待一会儿。": "I'm just a little tired. I want to be alone for a while.",
@@ -85,16 +105,26 @@ struct ReaderView: View {
         "听起来不错。": "That sounds good.",
         "我开玩笑的。": "I'm just kidding.",
         "你别担心。": "Don't worry.",
-        "早点休息。": "Get some rest early.",
+        "早点休息。": "Get some rest.",
         "我想想办法。": "I'll think of something.",
         "这不是你的错。": "It's not your fault.",
         "我真的不知道。": "I really don't know.",
         "好久不见。": "Long time no see.",
-        "你在忙什么？": "What are you busy with?",
+        "你在忙什么？": "What are you up to?",
         "我有点累了。": "I'm a little tired.",
         "到时候再说吧。": "Let's talk about it then.",
         "我们走吧。": "Let's go.",
-        "谢谢你。": "Thank you."
+        "谢谢你。": "Thank you.",
+        "我不这么认为。": "I don't think so.",
+        "你确定吗？": "Are you sure?",
+        "别着急。": "Take your time. / Don't rush.",
+        "我尽力了。": "I did my best.",
+        "没什么大不了的。": "It's no big deal.",
+        "我不知道该怎么办。": "I don't know what to do.",
+        "这听起来很有趣。": "That sounds interesting.",
+        "我有件事想告诉你。": "There's something I want to tell you.",
+        "你能帮我一下吗？": "Could you give me a hand?",
+        "我需要一点时间。": "I need a little time."
     ]
 
     private var searchResults: [(index: Int, text: String)] {
@@ -132,6 +162,10 @@ struct ReaderView: View {
                     .accessibilityLabel("阅读设置")
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button { showingFavorites = true } label: {
+                        Image(systemName: "star")
+                    }
+                    .accessibilityLabel("收藏的英文表达")
                     Button { showingSearch = true } label: {
                         Image(systemName: "magnifyingglass")
                     }
@@ -142,14 +176,11 @@ struct ReaderView: View {
                     .accessibilityLabel("导入小说")
                 }
             }
-            .fileImporter(
-                isPresented: $showingImporter,
-                allowedContentTypes: [.plainText],
-                allowsMultipleSelection: false,
-                onCompletion: importResult
-            )
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.plainText], allowsMultipleSelection: false, onCompletion: importResult)
             .sheet(isPresented: $showingSettings) { settingsSheet }
             .sheet(isPresented: $showingSearch) { searchSheet }
+            .sheet(isPresented: $showingFavorites) { favoritesSheet }
+            .sheet(item: $dictionaryTerm) { term in SystemDictionaryView(term: term.value) }
             .onAppear(perform: loadSavedBook)
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -159,9 +190,7 @@ struct ReaderView: View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 HStack {
-                    Text("阅读进度")
-                        .font(.caption)
-                        .foregroundColor(secondaryTextColor)
+                    Text("阅读进度").font(.caption).foregroundColor(secondaryTextColor)
                     Slider(
                         value: Binding(
                             get: { Double(currentParagraphIndex) },
@@ -176,20 +205,14 @@ struct ReaderView: View {
                         }
                     )
                     Text("\(Int((Double(currentParagraphIndex + 1) / Double(max(1, paragraphs.count))) * 100))%")
-                        .font(.caption)
-                        .foregroundColor(secondaryTextColor)
-                        .monospacedDigit()
+                        .font(.caption).foregroundColor(secondaryTextColor).monospacedDigit()
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(readerBackground)
+                .padding(.horizontal, 18).padding(.vertical, 8).background(readerBackground)
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         if !statusMessage.isEmpty {
-                            Text(statusMessage)
-                                .font(.footnote)
-                                .foregroundColor(secondaryTextColor)
+                            Text(statusMessage).font(.footnote).foregroundColor(secondaryTextColor)
                         }
                         ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
                             VStack(alignment: .leading, spacing: 7) {
@@ -199,10 +222,22 @@ struct ReaderView: View {
                                     .textSelection(.enabled)
 
                                 if showEnglish, let translation = translation(for: paragraph) {
-                                    Text(translation)
-                                        .font(.system(size: max(14, fontSize - 5)))
-                                        .foregroundColor(secondaryTextColor)
-                                        .textSelection(.enabled)
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Text(translation)
+                                            .font(.system(size: max(14, fontSize - 5)))
+                                            .foregroundColor(secondaryTextColor)
+                                            .textSelection(.enabled)
+                                        Spacer(minLength: 2)
+                                        Button { speak(translation) } label: {
+                                            Image(systemName: "speaker.wave.2").font(.footnote)
+                                        }
+                                        .accessibilityLabel("朗读英文")
+                                        Button { toggleFavorite(translation) } label: {
+                                            Image(systemName: favoriteTranslations.contains(translation) ? "star.fill" : "star")
+                                                .font(.footnote)
+                                        }
+                                        .accessibilityLabel("收藏英文表达")
+                                    }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,13 +246,22 @@ struct ReaderView: View {
                                 currentParagraphIndex = index
                                 UserDefaults.standard.set(index, forKey: progressKey)
                             }
+                            .contextMenu {
+                                Button("查询英文词典") {
+                                    dictionaryInput = ""
+                                    dictionaryTerm = DictionaryTerm(value: firstEnglishWord(in: translation(for: paragraph) ?? paragraph))
+                                }
+                                if let translation = translation(for: paragraph) {
+                                    Button(favoriteTranslations.contains(translation) ? "取消收藏表达" : "收藏英文表达") {
+                                        toggleFavorite(translation)
+                                    }
+                                    Button("朗读英文") { speak(translation) }
+                                }
+                            }
                         }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 24)
-                    .padding(.bottom, 48)
+                    .padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 48)
                 }
-                .coordinateSpace(name: "readerScroll")
             }
             .background(readerBackground)
             .onChange(of: currentParagraphIndex) { index in
@@ -239,9 +283,40 @@ struct ReaderView: View {
     }
 
     private func translation(for paragraph: String) -> String? {
-        let key = normalized(paragraph)
-        if let exact = phraseTranslations[key] { return exact }
-        return phraseTranslations.first { normalized($0.key) == key }?.value
+        let source = normalized(paragraph)
+        let matches = phraseTranslations.keys
+            .filter { source.contains(normalized($0)) }
+            .sorted { normalized($0).count > normalized($1).count }
+        guard !matches.isEmpty else { return nil }
+        var used: Set<String> = []
+        let results = matches.compactMap { phrase -> String? in
+            guard let value = phraseTranslations[phrase], !used.contains(value) else { return nil }
+            used.insert(value)
+            return value
+        }
+        return results.joined(separator: "  ·  ")
+    }
+
+    private func speak(_ text: String) {
+        speech.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        speech.speak(utterance)
+    }
+
+    private func toggleFavorite(_ phrase: String) {
+        if favoriteTranslations.contains(phrase) {
+            favoriteTranslations.removeAll { $0 == phrase }
+        } else {
+            favoriteTranslations.append(phrase)
+        }
+        UserDefaults.standard.set(favoriteTranslations, forKey: "moyu.favorites")
+    }
+
+    private func firstEnglishWord(in text: String) -> String {
+        let word = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first.map(String.init) ?? text
+        return word.isEmpty ? "hello" : word
     }
 
     private var settingsSheet: some View {
@@ -254,15 +329,12 @@ struct ReaderView: View {
                         Text("深夜").tag("night")
                     }
                     .pickerStyle(SegmentedPickerStyle())
-                    Text(themeDescription)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
+                    Text(themeDescription).font(.footnote).foregroundColor(.secondary)
                 }
                 Section(header: Text("英文对照")) {
-                    Toggle("显示已收录表达的英文", isOn: $showEnglish)
-                    Text("目前使用内置常用表达库离线匹配。未收录的句子只显示中文，不会自动生成未经核实的译文；后续可继续扩充表达库。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
+                    Toggle("显示已识别表达的英文", isOn: $showEnglish)
+                    Text("当前使用离线常用表达库匹配。可识别一段文字中收录的常见表达；未收录内容不会被自动编造翻译。")
+                        .font(.footnote).foregroundColor(.secondary)
                 }
                 Section(header: Text("阅读字号")) {
                     HStack {
@@ -270,8 +342,16 @@ struct ReaderView: View {
                         Slider(value: $fontSize, in: 17...34, step: 1)
                         Text("大")
                     }
-                    Text("字号：\(Int(fontSize))")
-                        .foregroundColor(.secondary)
+                    Text("字号：\(Int(fontSize))").foregroundColor(.secondary)
+                }
+                Section(header: Text("词典查询")) {
+                    TextField("输入英文单词", text: $dictionaryInput)
+                    Button("打开系统词典") {
+                        let term = dictionaryInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !term.isEmpty { dictionaryTerm = DictionaryTerm(value: term) }
+                    }
+                    Text("使用 iOS 系统内置词典；是否显示释义取决于设备已下载的词典。")
+                        .font(.footnote).foregroundColor(.secondary)
                 }
             }
             .navigationTitle("阅读设置")
@@ -296,11 +376,9 @@ struct ReaderView: View {
         NavigationView {
             List {
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("输入人物、地名、关键词或句子进行搜索。")
-                        .foregroundColor(.secondary)
+                    Text("输入人物、地名、关键词或句子进行搜索。").foregroundColor(.secondary)
                 } else if searchResults.isEmpty {
-                    Text("没有找到匹配内容。")
-                        .foregroundColor(.secondary)
+                    Text("没有找到匹配内容。").foregroundColor(.secondary)
                 } else {
                     ForEach(searchResults, id: \.index) { result in
                         Button {
@@ -309,12 +387,8 @@ struct ReaderView: View {
                             showingSearch = false
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("第 \(result.index + 1) 段")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                Text(result.text)
-                                    .foregroundColor(.primary)
-                                    .lineLimit(3)
+                                Text("第 \(result.index + 1) 段").font(.caption).foregroundColor(.secondary)
+                                Text(result.text).foregroundColor(.primary).lineLimit(3)
                             }
                         }
                     }
@@ -326,6 +400,33 @@ struct ReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { showingSearch = false }
+                }
+            }
+        }
+    }
+
+    private var favoritesSheet: some View {
+        NavigationView {
+            List {
+                if favoriteTranslations.isEmpty {
+                    Text("还没有收藏的英文表达。阅读时点击英文旁边的星标即可收藏。")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(favoriteTranslations, id: \.self) { phrase in
+                        HStack {
+                            Text(phrase)
+                            Spacer()
+                            Button { speak(phrase) } label: { Image(systemName: "speaker.wave.2") }
+                            Button { toggleFavorite(phrase) } label: { Image(systemName: "star.fill") }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("收藏表达")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showingFavorites = false }
                 }
             }
         }
@@ -367,9 +468,7 @@ struct ReaderView: View {
                 return text.replacingOccurrences(of: "\u{FEFF}", with: "")
             }
         }
-
-        let charsetNames = ["GB18030", "GBK", "GB2312", "Big5", "Big5-HKSCS"]
-        for name in charsetNames {
+        for name in ["GB18030", "GBK", "GB2312", "Big5", "Big5-HKSCS"] {
             let cfEncoding = CFStringConvertIANACharSetNameToEncoding(name as CFString)
             if cfEncoding != kCFStringEncodingInvalidId {
                 let nsEncoding = CFStringConvertEncodingToNSStringEncoding(cfEncoding)
