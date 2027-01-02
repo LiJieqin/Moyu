@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import CoreFoundation
 
 @main
 struct MoyuApp: App {
@@ -149,9 +150,8 @@ struct ReaderView: View {
             defer { if canRead { url.stopAccessingSecurityScopedResource() } }
             do {
                 let data = try Data(contentsOf: url)
-                guard let text = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .utf16) else {
-                    statusMessage = "暂不支持该文件编码，请将 TXT 另存为 UTF-8 格式。"
+                guard let text = decodeText(data) else {
+                    statusMessage = "无法识别这个 TXT 文件的编码，请尝试另存为 UTF-8。"
                     return
                 }
                 bookText = text
@@ -164,6 +164,32 @@ struct ReaderView: View {
         case .failure(let error):
             statusMessage = "导入失败：\(error.localizedDescription)"
         }
+    }
+
+    private func decodeText(_ data: Data) -> String? {
+        // Prefer Unicode encodings, then common Chinese Windows encodings.
+        let encodings: [String.Encoding] = [
+            .utf8, .utf16, .utf16LittleEndian, .utf16BigEndian,
+            .utf32, .utf32LittleEndian, .utf32BigEndian
+        ]
+        for encoding in encodings {
+            if let text = String(data: data, encoding: encoding) {
+                return text.replacingOccurrences(of: "\\u{FEFF}", with: "")
+            }
+        }
+
+        // Many downloaded Chinese TXT novels use GB18030/GBK/GB2312 or Big5.
+        let charsetNames = ["GB18030", "GBK", "GB2312", "Big5", "Big5-HKSCS"]
+        for name in charsetNames {
+            let cfEncoding = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+            if cfEncoding != kCFStringEncodingInvalidId {
+                let nsEncoding = CFStringConvertEncodingToNSStringEncoding(cfEncoding)
+                if let text = String(data: data, encoding: String.Encoding(rawValue: nsEncoding)) {
+                    return text.replacingOccurrences(of: "\\u{FEFF}", with: "")
+                }
+            }
+        }
+        return nil
     }
 
     private func saveBook(_ text: String, title: String) {
