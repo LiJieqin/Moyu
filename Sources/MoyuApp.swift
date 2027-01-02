@@ -15,7 +15,7 @@ struct ReaderView: View {
     @State private var showingSettings = false
     @State private var showEnglish = true
     @State private var fontSize: Double = 23
-    @State private var statusMessage = "导入 TXT 小说，开始阅读"
+    @State private var statusMessage = ""
 
     private var paragraphs: [String] {
         bookText.components(separatedBy: .newlines)
@@ -41,24 +41,35 @@ struct ReaderView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Group {
                 if paragraphs.isEmpty {
-                    ContentUnavailableView("还没有小说", systemImage: "book", description: Text("点击右上角的导入按钮，选择 TXT 小说文件。"))
+                    VStack(spacing: 12) {
+                        Image(systemName: "book").font(.largeTitle).foregroundColor(.secondary)
+                        Text("还没有小说").font(.headline)
+                        Text("点击右上角的文件夹，选择 TXT 小说。")
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
+                            if !statusMessage.isEmpty {
+                                Text(statusMessage)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
                             ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                                 VStack(alignment: .leading, spacing: 7) {
                                     Text(paragraph)
                                         .font(.system(size: fontSize, weight: .regular, design: .serif))
-                                        .foregroundStyle(.primary)
+                                        .foregroundColor(.primary)
                                         .textSelection(.enabled)
 
                                     if showEnglish, let translation = phraseTranslations[paragraph] {
                                         Text(translation)
                                             .font(.system(size: max(15, fontSize - 4)))
-                                            .foregroundStyle(.secondary)
+                                            .foregroundColor(.secondary)
                                             .textSelection(.enabled)
                                     }
                                 }
@@ -74,13 +85,13 @@ struct ReaderView: View {
             .navigationTitle(bookTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button { showingSettings = true } label: {
                         Image(systemName: "textformat.size")
                     }
                     .accessibilityLabel("阅读设置")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingImporter = true } label: {
                         Image(systemName: "folder")
                     }
@@ -89,35 +100,35 @@ struct ReaderView: View {
             }
             .fileImporter(
                 isPresented: $showingImporter,
-                allowedContentTypes: [.plainText, .text],
+                allowedContentTypes: [.plainText],
                 allowsMultipleSelection: false,
                 onCompletion: importResult
             )
             .sheet(isPresented: $showingSettings) {
                 settingsSheet
-                    .presentationDetents([.medium])
             }
             .onAppear(perform: loadSavedBook)
         }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     private var settingsSheet: some View {
-        NavigationStack {
+        NavigationView {
             Form {
-                Section("英文对照") {
+                Section(header: Text("英文对照")) {
                     Toggle("显示已收录表达的英文", isOn: $showEnglish)
                     Text("当前版本先提供常用表达示例。尚未收录的句子会保留中文原文，不会显示未经核实的译文。")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
-                Section("阅读字号") {
+                Section(header: Text("阅读字号")) {
                     HStack {
                         Text("小")
                         Slider(value: $fontSize, in: 17...34, step: 1)
                         Text("大")
                     }
                     Text("字号：\(Int(fontSize))")
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
             }
             .navigationTitle("阅读设置")
@@ -139,15 +150,14 @@ struct ReaderView: View {
             do {
                 let data = try Data(contentsOf: url)
                 guard let text = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .utf16)
-                    ?? String(data: data, encoding: .gb18030) else {
-                    statusMessage = "文件编码暂不支持，请尝试 UTF-8 格式 TXT"
+                    ?? String(data: data, encoding: .utf16) else {
+                    statusMessage = "暂不支持该文件编码，请将 TXT 另存为 UTF-8 格式。"
                     return
                 }
                 bookText = text
                 bookTitle = url.deletingPathExtension().lastPathComponent
                 saveBook(text, title: bookTitle)
-                statusMessage = "已导入：\(bookTitle)"
+                statusMessage = "已导入并保存"
             } catch {
                 statusMessage = "导入失败：\(error.localizedDescription)"
             }
