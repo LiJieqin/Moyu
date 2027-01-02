@@ -38,6 +38,7 @@ struct ReaderView: View {
     @State private var statusMessage = ""
     @State private var searchText = ""
     @State private var currentParagraphIndex = 0
+    @State private var currentPageIndex = 0
     @State private var pendingJumpIndex: Int? = nil
     @State private var favoriteTranslations: [String] = UserDefaults.standard.stringArray(forKey: "moyu.favorites") ?? []
     @State private var dictionaryInput = ""
@@ -52,6 +53,27 @@ struct ReaderView: View {
     }
 
     private var progressKey: String { "moyu.progress." + bookTitle }
+
+    private var readerPages: [[Int]] {
+        var result: [[Int]] = []
+        var page: [Int] = []
+        var translatedCount = 0
+        for (index, paragraph) in paragraphs.enumerated() {
+            page.append(index)
+            if translation(for: paragraph) != nil { translatedCount += 1 }
+            if translatedCount >= 6 || page.count >= 12 {
+                result.append(page)
+                page = []
+                translatedCount = 0
+            }
+        }
+        if !page.isEmpty { result.append(page) }
+        return result.isEmpty ? [[]] : result
+    }
+
+    private func pageIndex(containing paragraphIndex: Int) -> Int {
+        readerPages.firstIndex(where: { $0.contains(paragraphIndex) }) ?? 0
+    }
 
     private var readerBackground: Color {
         switch themeRaw {
@@ -410,7 +432,78 @@ struct ReaderView: View {
         "多亏了你。": "Thanks to you.",
         "这都是因为你。": "This is all because of you.",
         "我欠你一个人情。": "I owe you one.",
-        "改天请你吃饭。": "I'll treat you to a meal sometime."
+        "改天请你吃饭。": "I'll treat you to a meal sometime.",
+
+        "我不是不相信你，只是我需要一点时间弄清楚发生了什么。": "It's not that I don't believe you. I just need some time to figure out what happened.",
+        "你能不能先听我把话说完？": "Could you just hear me out before you say anything?",
+        "我本来以为事情会简单得多。": "I honestly thought things would be a lot simpler.",
+        "如果你愿意告诉我实情，我会认真听你解释。": "If you're willing to tell me the truth, I'll hear you out.",
+        "我不是想责怪你，我只是想知道为什么会变成这样。": "I'm not trying to blame you. I just want to know how things ended up this way.",
+        "你有没有想过我的感受？": "Have you ever stopped to think about how I feel?",
+        "我知道这听起来很突然，但我已经考虑很久了。": "I know this may sound sudden, but I've been thinking about it for a long time.",
+        "说到底，我们都只是不想再受伤了。": "When it comes down to it, neither of us wants to get hurt again.",
+        "我希望你能给我一个解释，而不是一句对不起。": "I wish you'd give me an explanation instead of just saying you're sorry.",
+        "如果换作是你，你真的能当作什么都没发生吗？": "If you were in my shoes, could you really pretend nothing had happened?",
+        "我并不是不想帮你，只是现在确实抽不开身。": "It's not that I don't want to help. I just can't get away right now.",
+        "你不必为了照顾我的感受而勉强自己。": "You don't have to force yourself just to spare my feelings.",
+        "我原本打算等你回来以后再告诉你的。": "I was planning to tell you after you got back.",
+        "既然事情已经发生了，我们只能想办法解决。": "Now that it's happened, all we can do is find a way to deal with it.",
+        "我不想因为一时冲动说出让自己后悔的话。": "I don't want to say something in the heat of the moment that I'll regret later.",
+        "你可以不同意我的看法，但请不要替我做决定。": "You don't have to agree with me, but please don't make decisions on my behalf.",
+        "我不是要你马上给我答案，只是希望你认真考虑一下。": "I'm not asking for an answer right away. I just hope you'll give it some serious thought.",
+        "不管最后结果怎么样，我都不希望我们变成陌生人。": "Whatever happens in the end, I don't want us to become strangers.",
+        "我知道你有自己的难处，所以我一直没有追问。": "I know you have your own problems, which is why I haven't pressed you about it.",
+        "你要是真的觉得这样比较好，那我尊重你的选择。": "If you genuinely think this is for the best, then I'll respect your decision.",
+        "我只是想确认一下，你刚才说的都是认真的吗？": "I just want to make sure—did you really mean what you just said?",
+        "有些事情不是道歉就能当作从来没有发生过的。": "Some things can't simply be undone with an apology.",
+        "我原以为你至少会提前跟我商量一下。": "I thought you would at least have talked it over with me beforehand.",
+        "你总是把所有事情都一个人扛着，从来不肯告诉我。": "You always try to carry everything on your own and never let me in.",
+        "如果你现在不想说，我们可以等你准备好了再谈。": "If you don't feel like talking right now, we can wait until you're ready.",
+        "我不确定自己是不是已经准备好面对这一切。": "I'm not sure I'm ready to face all of this yet.",
+        "你不用假装坚强，在我面前你可以做自己。": "You don't have to pretend to be strong. You can just be yourself around me.",
+        "我原本想给你打电话，可又担心会打扰到你。": "I was going to call you, but I was worried I might be bothering you.",
+        "事情没有你想象的那么糟糕，我们还有时间。": "Things aren't as bad as you think. We still have time.",
+        "我不想让你觉得自己必须在我们之间做出选择。": "I don't want you to feel like you have to choose between us.",
+        "你刚才的反应让我有点不知道该怎么接话。": "Your reaction just now left me not knowing what to say.",
+        "我可以理解你的立场，但这并不代表我赞同你的做法。": "I can understand where you're coming from, but that doesn't mean I agree with what you did.",
+        "如果早知道会发生这种事，我当初就不会答应了。": "If I'd known this was going to happen, I never would have agreed.",
+        "我们能不能先把情绪放一放，好好把事情说清楚？": "Can we put our emotions aside for a moment and talk this through?",
+        "我不是故意隐瞒你，只是不知道应该从何说起。": "I wasn't deliberately keeping this from you. I just didn't know where to begin.",
+        "你有没有可能误会了我的意思？": "Is it possible that you've misunderstood what I meant?",
+        "我希望你明白，我做这一切并不是为了得到你的感谢。": "I hope you understand that I didn't do any of this to get your thanks.",
+        "就算你现在不相信我，我也会用行动证明给你看。": "Even if you don't believe me now, I'll prove it to you through my actions.",
+        "我不想再重复以前犯过的错误了。": "I don't want to make the same mistakes all over again.",
+        "你可以慢慢想，不用急着回答我。": "Take all the time you need. You don't have to answer me right away.",
+        "我知道这对你来说不容易，但你不必独自面对。": "I know this isn't easy for you, but you don't have to face it alone.",
+        "我原本以为我们已经把这件事说清楚了。": "I thought we'd already cleared this up.",
+        "与其一直猜来猜去，不如直接问清楚。": "Rather than keep guessing, why don't we just ask and get it straight?",
+        "我不想因为这件小事影响我们之间的关系。": "I don't want something this trivial to come between us.",
+        "你要是有什么顾虑，可以直接告诉我。": "If you have any reservations, you can tell me directly.",
+        "我并没有要求你事事都听我的。": "I'm not asking you to agree with everything I say.",
+        "你至少应该给我一个机会解释清楚。": "The least you could do is give me a chance to explain.",
+        "我知道现在说这些可能已经太迟了。": "I know it might be too late to say any of this now.",
+        "不管你做什么决定，我都会认真对待。": "Whatever decision you make, I'll respect it.",
+        "我只是希望我们以后不要再这样互相猜疑了。": "I just hope we won't keep doubting each other like this.",
+        "你不用每次都把责任揽到自己身上。": "You don't have to take the blame for everything every time.",
+        "如果你真的累了，我们今天就先聊到这里。": "If you're really tired, we can leave it here for today.",
+        "我不是不在乎，只是不知道怎样表达才好。": "It's not that I don't care. I just don't know how to express it.",
+        "有时候沉默并不代表默认，也可能是不知道该说什么。": "Sometimes silence doesn't mean agreement; it may simply mean not knowing what to say.",
+        "我希望这一次我们都能坦诚一点。": "I hope we can both be a little more honest this time.",
+        "你愿意相信我一次吗？": "Would you be willing to give me the benefit of the doubt?",
+        "我不想让今天发生的事成为我们之间的隔阂。": "I don't want what happened today to drive a wedge between us.",
+        "如果你需要我，我随时都在。": "If you need me, I'll be here for you.",
+        "我知道你已经尽力了，真的不用再责怪自己。": "I know you've done your best. You really don't need to blame yourself anymore.",
+        "我们先别急着下结论，等弄清楚情况再说。": "Let's not jump to conclusions. We can talk once we know what's really going on.",
+        "我不想把话说得太绝，因为以后谁也说不准。": "I don't want to make it sound so final, because none of us knows what the future holds.",
+        "你刚刚那句话，我想了很久还是有点在意。": "I've been thinking about what you said earlier, and it still bothers me a little.",
+        "我只是想知道，在你心里我到底算什么？": "I just want to know what I really mean to you.",
+        "这件事我会自己处理，你不用替我担心。": "I'll handle this myself. You don't need to worry about me.",
+        "如果你不愿意说，我也不会勉强你。": "If you don't want to talk about it, I won't push you.",
+        "我们之间的问题不是一天两天就能解决的。": "The problems between us aren't going to be solved overnight.",
+        "我希望你不是因为内疚才留下来的。": "I hope you're not staying just because you feel guilty.",
+        "你可以对我诚实，即使答案不是我想听的。": "You can be honest with me, even if it's not what I want to hear.",
+        "我不想再靠猜测来判断你到底怎么想。": "I don't want to keep guessing what you're really thinking.",
+        "你说得没错，这件事我确实考虑得不够周全。": "You're right. I really didn't think this through carefully enough."
     ]
 
     private var searchResults: [(index: Int, text: String)] {
@@ -475,87 +568,110 @@ struct ReaderView: View {
     private var readerContent: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                HStack {
-                    Text("阅读进度").font(.caption).foregroundColor(secondaryTextColor)
-                    Slider(
-                        value: Binding(
-                            get: { Double(currentParagraphIndex) },
-                            set: { currentParagraphIndex = min(max(0, Int($0.rounded())), max(0, paragraphs.count - 1)) }
-                        ),
-                        in: 0...Double(max(1, paragraphs.count - 1)),
-                        onEditingChanged: { editing in
-                            if !editing {
-                                pendingJumpIndex = currentParagraphIndex
-                                UserDefaults.standard.set(currentParagraphIndex, forKey: progressKey)
-                            }
-                        }
-                    )
-                    Text("\(Int((Double(currentParagraphIndex + 1) / Double(max(1, paragraphs.count))) * 100))%")
+                HStack(spacing: 10) {
+                    Text("第 \(currentPageIndex + 1) / \(readerPages.count) 页")
+                        .font(.caption).foregroundColor(secondaryTextColor).monospacedDigit()
+                    Slider(value: Binding(
+                        get: { Double(currentPageIndex) },
+                        set: { currentPageIndex = min(max(0, Int($0.rounded())), max(0, readerPages.count - 1)) }
+                    ), in: 0...Double(max(1, readerPages.count - 1)))
+                    Text("\(Int((Double(currentPageIndex + 1) / Double(max(1, readerPages.count))) * 100))%")
                         .font(.caption).foregroundColor(secondaryTextColor).monospacedDigit()
                 }
-                .padding(.horizontal, 18).padding(.vertical, 8).background(readerBackground)
+                .padding(.horizontal, 18).padding(.vertical, 9).background(readerBackground)
 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 22) {
-                        if !statusMessage.isEmpty {
-                            Text(statusMessage).font(.footnote).foregroundColor(secondaryTextColor)
-                        }
-                        ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(paragraph)
-                                    .font(.system(size: fontSize, weight: .regular, design: .serif))
-                                    .foregroundColor(readerTextColor)
-                                    .textSelection(.enabled)
-
-                                if showEnglish, let translation = translation(for: paragraph) {
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Text(translation)
-                                            .font(.system(size: max(14, fontSize - 5)))
-                                            .foregroundColor(secondaryTextColor)
+                TabView(selection: $currentPageIndex) {
+                    ForEach(Array(readerPages.enumerated()), id: \.offset) { pageNumber, indices in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 19) {
+                                if pageNumber == 0 && !statusMessage.isEmpty {
+                                    Text(statusMessage).font(.footnote).foregroundColor(secondaryTextColor)
+                                }
+                                ForEach(indices, id: \.self) { index in
+                                    let paragraph = paragraphs[index]
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(paragraph)
+                                            .font(.system(size: fontSize, weight: .regular, design: .serif))
+                                            .foregroundColor(readerTextColor)
+                                            .lineSpacing(7)
                                             .textSelection(.enabled)
-                                        Spacer(minLength: 2)
-                                        Button { speak(translation) } label: {
-                                            Image(systemName: "speaker.wave.2").font(.footnote)
+                                        if showEnglish, let translation = translation(for: paragraph) {
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                Text(translation)
+                                                    .font(.system(size: max(14, fontSize - 5), weight: .regular, design: .rounded))
+                                                    .foregroundColor(themeRaw == "night" ? Color(red: 0.58, green: 0.76, blue: 0.88) : Color(red: 0.20, green: 0.43, blue: 0.62))
+                                                    .lineSpacing(4)
+                                                    .textSelection(.enabled)
+                                                HStack(spacing: 18) {
+                                                    Button { speak(translation) } label: { Label("朗读", systemImage: "speaker.wave.2").font(.caption) }
+                                                    Button { toggleFavorite(translation) } label: {
+                                                        Label(favoriteTranslations.contains(translation) ? "已收藏" : "收藏", systemImage: favoriteTranslations.contains(translation) ? "star.fill" : "star").font(.caption)
+                                                    }
+                                                }
+                                                .buttonStyle(.plain).foregroundColor(secondaryTextColor)
+                                            }
+                                            .padding(.leading, 12)
+                                            .overlay(alignment: .leading) {
+                                                Capsule().fill(themeRaw == "night" ? Color.gray.opacity(0.55) : Color.blue.opacity(0.35)).frame(width: 2)
+                                            }
                                         }
-                                        .accessibilityLabel("朗读英文")
-                                        Button { toggleFavorite(translation) } label: {
-                                            Image(systemName: favoriteTranslations.contains(translation) ? "star.fill" : "star")
-                                                .font(.footnote)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(index)
+                                    .contextMenu {
+                                        if let translation = translation(for: paragraph) {
+                                            Button("朗读英文") { speak(translation) }
+                                            Button(favoriteTranslations.contains(translation) ? "取消收藏表达" : "收藏英文表达") { toggleFavorite(translation) }
                                         }
-                                        .accessibilityLabel("收藏英文表达")
                                     }
                                 }
+                                HStack {
+                                    Spacer()
+                                    Text("— \(pageNumber + 1) —").font(.caption2).foregroundColor(secondaryTextColor.opacity(0.7))
+                                    Spacer()
+                                }.padding(.top, 12)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id(index)
-                            .onAppear {
-                                currentParagraphIndex = index
-                                UserDefaults.standard.set(index, forKey: progressKey)
-                            }
-                            .contextMenu {
-                                Button("查询英文词典") {
-                                    dictionaryInput = ""
-                                    dictionaryTerm = DictionaryTerm(value: firstEnglishWord(in: translation(for: paragraph) ?? paragraph))
-                                }
-                                if let translation = translation(for: paragraph) {
-                                    Button(favoriteTranslations.contains(translation) ? "取消收藏表达" : "收藏英文表达") {
-                                        toggleFavorite(translation)
-                                    }
-                                    Button("朗读英文") { speak(translation) }
-                                }
-                            }
+                            .padding(.horizontal, 25).padding(.top, 28).padding(.bottom, 38)
+                            .frame(maxWidth: 680).frame(maxWidth: .infinity)
                         }
+                        .tag(pageNumber)
+                        .background(readerBackground)
                     }
-                    .padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 48)
                 }
+                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                .animation(.easeInOut(duration: 0.22), value: currentPageIndex)
+
+                HStack {
+                    Button {
+                        if currentPageIndex > 0 {
+                            withAnimation(.easeInOut(duration: 0.22)) { currentPageIndex -= 1 }
+                        }
+                    } label: { Label("上一页", systemImage: "chevron.left").font(.footnote) }
+                    .disabled(currentPageIndex == 0)
+                    Spacer()
+                    Text("左右滑动翻页").font(.caption2).foregroundColor(secondaryTextColor)
+                    Spacer()
+                    Button {
+                        if currentPageIndex + 1 < readerPages.count {
+                            withAnimation(.easeInOut(duration: 0.22)) { currentPageIndex += 1 }
+                        }
+                    } label: { Label("下一页", systemImage: "chevron.right").font(.footnote) }
+                    .disabled(currentPageIndex + 1 >= readerPages.count)
+                }
+                .padding(.horizontal, 22).padding(.vertical, 12).background(readerBackground)
             }
             .background(readerBackground)
-            .onChange(of: currentParagraphIndex) { index in
-                UserDefaults.standard.set(index, forKey: progressKey)
+            .onChange(of: currentPageIndex) { page in
+                guard readerPages.indices.contains(page), let first = readerPages[page].first else { return }
+                currentParagraphIndex = first
+                UserDefaults.standard.set(first, forKey: progressKey)
             }
             .onChange(of: pendingJumpIndex) { index in
                 if let target = index {
-                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                    currentPageIndex = pageIndex(containing: target)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                        withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(target, anchor: .top) }
+                    }
                     pendingJumpIndex = nil
                 }
             }
@@ -670,6 +786,7 @@ struct ReaderView: View {
                     ForEach(searchResults, id: \.index) { result in
                         Button {
                             currentParagraphIndex = result.index
+                            currentPageIndex = pageIndex(containing: result.index)
                             pendingJumpIndex = result.index
                             showingSearch = false
                         } label: {
@@ -734,6 +851,7 @@ struct ReaderView: View {
                 bookText = text
                 bookTitle = url.deletingPathExtension().lastPathComponent
                 currentParagraphIndex = 0
+                currentPageIndex = 0
                 saveBook(text, title: bookTitle)
                 UserDefaults.standard.set(0, forKey: progressKey)
                 statusMessage = "已导入并保存"
@@ -780,6 +898,7 @@ struct ReaderView: View {
                 UserDefaults.standard.integer(forKey: "moyu.progress." + bookTitle),
                 max(0, paragraphs.count - 1)
             )
+            currentPageIndex = pageIndex(containing: currentParagraphIndex)
             pendingJumpIndex = currentParagraphIndex
         } else {
             bookText = sampleText
