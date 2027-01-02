@@ -165,7 +165,7 @@ struct ReaderView: View {
                     Slider(
                         value: Binding(
                             get: { Double(currentParagraphIndex) },
-                            set: { currentParagraphIndex = min(max(0, Int($0.rounded()), 0), max(0, paragraphs.count - 1)) }
+                            set: { currentParagraphIndex = min(max(0, Int($0.rounded())), max(0, paragraphs.count - 1)) }
                         ),
                         in: 0...Double(max(1, paragraphs.count - 1)),
                         onEditingChanged: { editing in
