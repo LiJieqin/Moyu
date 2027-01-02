@@ -20,6 +20,7 @@ struct ReaderView: View {
     @State private var statusMessage = ""
     @State private var searchText = ""
     @State private var currentParagraphIndex = 0
+    @State private var pendingJumpIndex: Int? = nil
     @AppStorage("moyu.readerTheme") private var themeRaw = "paper"
 
     private var paragraphs: [String] {
@@ -169,9 +170,7 @@ struct ReaderView: View {
                         in: 0...Double(max(1, paragraphs.count - 1)),
                         onEditingChanged: { editing in
                             if !editing {
-                                withAnimation {
-                                    proxy.scrollTo(currentParagraphIndex, anchor: .top)
-                                }
+                                pendingJumpIndex = currentParagraphIndex
                                 UserDefaults.standard.set(currentParagraphIndex, forKey: progressKey)
                             }
                         }
@@ -223,6 +222,12 @@ struct ReaderView: View {
             .background(readerBackground)
             .onChange(of: currentParagraphIndex) { index in
                 UserDefaults.standard.set(index, forKey: progressKey)
+            }
+            .onChange(of: pendingJumpIndex) { index in
+                if let target = index {
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                    pendingJumpIndex = nil
+                }
             }
         }
     }
@@ -300,6 +305,7 @@ struct ReaderView: View {
                     ForEach(searchResults, id: \.index) { result in
                         Button {
                             currentParagraphIndex = result.index
+                            pendingJumpIndex = result.index
                             showingSearch = false
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
@@ -388,6 +394,7 @@ struct ReaderView: View {
                 UserDefaults.standard.integer(forKey: "moyu.progress." + bookTitle),
                 max(0, paragraphs.count - 1)
             )
+            pendingJumpIndex = currentParagraphIndex
         } else {
             bookText = sampleText
             currentParagraphIndex = 0
